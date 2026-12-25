@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173f35">
+<title>Autoavaliação de sinais de IST</title>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17231f;--muted:#61716a;--line:#dce5df;--green:#176b50;--green2:#e8f4ee;--amber:#fff4dc;--red:#fff0ef}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px 48px}.eyebrow,.category{color:var(--green);font-weight:750;font-size:.82rem;text-transform:uppercase;letter-spacing:.07em}
+h1{font-size:clamp(1.65rem,5vw,2.25rem);line-height:1.15;margin:8px 0 10px}.intro,.help,.small,.foot{color:var(--muted)}.small,.foot{font-size:.86rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,28px);box-shadow:0 12px 35px #163c2b12}
+.meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:.88rem;margin-bottom:12px}.track{height:8px;background:#e8eeea;border-radius:99px;overflow:hidden;margin-bottom:25px}.fill{height:100%;width:0;background:var(--green);transition:width .2s}
+.question{font-size:clamp(1.25rem,4vw,1.65rem);line-height:1.3;margin:8px 0 10px}
+.answers{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}.answer{flex:1 1 110px;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:14px 16px;font:inherit;font-weight:650;cursor:pointer;min-height:54px}.answer:hover,.answer[aria-pressed="true"]{border-color:var(--green);background:var(--green2)}button:focus-visible{outline:3px solid #86bda5;outline-offset:3px}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:24px}.btn{border:0;border-radius:11px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}.primary{background:var(--green);color:#fff}.secondary{background:#edf1ee;color:#33443b}.btn:disabled{opacity:.4;cursor:not-allowed}
+.hidden{display:none!important}.result h2{margin-top:0}.block{border:1px solid var(--line);border-radius:12px;padding:4px 16px;margin:16px 0}.block h3{font-size:1.05rem}.block ul{padding-left:20px}.check{background:var(--amber);border-color:#f0d99d}.clear{background:var(--green2)}.warn{background:var(--amber);border:1px solid #f0d99d;padding:13px;border-radius:10px;margin:12px 0}.urgent{background:var(--red);border:1px solid #f1c4c0;padding:13px;border-radius:10px;margin:12px 0}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+@media print{body{background:#fff}.card{box-shadow:none}.actions{display:none!important}main{max-width:none;padding:0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="eyebrow">Autoavaliação informativa</div>
+ <h1>Como está seu cuidado com as IST?</h1>
+ <p class="intro">Responda uma pergunta por vez. As perguntas sobre sintomas consideram agora e os últimos 3 meses.</p>
+</header>
+
+<section class="card" id="quiz" aria-live="polite">
+ <div class="meta"><span id="stepLabel"></span><span id="countLabel"></span></div>
+ <div class="track"><div class="fill" id="progress"></div></div>
+ <div class="category" id="category"></div>
+ <h2 class="question" id="question"></h2>
+ <p class="help" id="help"></p>
+ <div class="answers" id="answers"></div>
+ <div class="nav">
+  <button class="btn secondary" id="back" type="button">Voltar</button>
+  <button class="btn primary" id="next" type="button" disabled>Próxima</button>
+ </div>
+</section>
+
+<section class="card result hidden" id="result" aria-live="polite"></section>
+<p class="foot">Privacidade: suas respostas ficam apenas nesta página, no seu dispositivo. Não são enviadas a nenhum servidor.</p>
+</main>
+<script>
+const group=(cat,list)=>list.map(q=>({cat,q:`Nos últimos 3 meses, ${q[0].toLowerCase()+q.slice(1)}`}));
+const sexQuestion={cat:"Início",q:"Você é homem ou mulher?",h:"Usamos a resposta só para escolher as perguntas genitais. Se você é trans ou intersexo, escolha a opção que mais se aproxima da sua anatomia genital atual.",opts:["Homem","Mulher"]};
+const context=[
+ {cat:"Contexto",q:"Você usou preservativo ou barreira de proteção em todas as relações, sem rompimento ou retirada?",h:"Considere sexo oral, genital e anal.",opts:["Sim","Não","Não sei","Não tive relação"]},
+ {cat:"Contexto",q:"Quando foi a última possível exposição que preocupa você?",h:"O início dos sintomas varia muito: algumas infecções causam sinais em dias ou semanas; outras demoram mais ou nunca dão sintomas.",opts:["Há menos de 72 horas","De 3 a 7 dias","De 8 a 14 dias","De 15 a 30 dias","Há mais de 30 dias","Não sei / não se aplica"]},
+ {cat:"Contexto",q:"A parceria sexual informou ter uma IST ou apresentou feridas, bolhas ou corrimento?",h:"Não é necessário saber ou perguntar à parceria para procurar testagem."},
+ {cat:"Contexto",q:"Quando fez seu último teste de IST?",h:"Se fez testes em datas diferentes, considere o mais recente.",opts:["Há menos de 3 meses","De 3 a 12 meses","Há mais de 1 ano","Nunca fiz","Não sei"]}
+];
+const mouth=[...group("Boca e garganta",[
+ "Você teve feridas na boca, mesmo sem dor?",
+ "Teve placas brancas na boca ou na garganta?",
+ "Teve dor de garganta persistente ou dor ao engolir?"]),
+ {cat:"Boca e garganta",q:"Nos últimos 3 meses, você teve sangramento na gengiva, inclusive agora?",h:"Sangramento na gengiva costuma ter outras causas, como inflamação. Um dentista também pode avaliar."}];
+const genital={
+ Mulher:group("Vulva e vagina",[
+ "Percebeu feridas, cortes ou úlceras nos lábios vaginais ou na vulva, mesmo sem dor?",
+ "Notou bolhinhas agrupadas, dolorosas ou que viraram feridas?",
+ "Percebeu verrugas, caroços ou pequenas protuberâncias novas?",
+ "Teve coceira, ardência, queimação, vermelhidão ou inchaço persistente?",
+ "Notou corrimento diferente do habitual (cor, quantidade ou consistência)?",
+ "Percebeu odor vaginal forte ou diferente do habitual?",
+ "Sentiu dor durante a relação sexual?",
+ "Sentiu dor na parte baixa do abdômen?",
+ "Teve ardência ou dor ao urinar?",
+ "Teve sangramento fora da menstruação ou após a relação?"]),
+ Homem:group("Pênis e escroto",[
+ "Percebeu feridas, úlceras, cortes ou bolhas no pênis, mesmo sem dor?",
+ "Notou verrugas ou caroços novos no pênis ou ao redor?",
+ "Percebeu secreção saindo pela uretra (abertura do pênis)?",
+ "Teve coceira, vermelhidão, ardência ou inchaço na glande ou prepúcio?",
+ "Sentiu ardência ou dor ao urinar?",
+ "Teve dor ou inchaço nos testículos?"])
+};
+const general=[...group("Região anal",[
+ "Percebeu feridas, bolhas, verrugas ou caroços ao redor do ânus?",
+ "Teve coceira anal persistente, dor ao evacuar ou dor retal?",
+ "Notou secreção, muco ou sangramento anal?"]),
+ ...group("Sinais gerais",[
+ "Teve manchas ou erupções na pele, especialmente nas palmas das mãos ou plantas dos pés?",
+ "Teve febre sem explicação, mal-estar ou cansaço incomum?",
+ "Percebeu ínguas na virilha ou em mais de uma região do corpo?",
+ "Notou queda de cabelo em falhas ou manchas?"])];
+const safety=sex=>({cat:"Segurança",q:`Neste momento, você está com dor ${sex==="Homem"?"abdominal":"pélvica ou abdominal"} intensa, febre alta com piora, dificuldade para urinar${sex==="Homem"?" ou dor/inchaço testicular súbito":""}?`,h:"Se sim, procure atendimento urgente. Dificuldade para respirar ou engolir também exige urgência."});
+
+const answers={};
+let index=0,timer=null;
+const $=id=>document.getElementById(id);
+function questions(){
+ const sex=answers[sexQuestion.q];
+ return [sexQuestion,...context,...mouth,...(genital[sex]||[]),...general,safety(sex)];
+}
+function stopTimer(){clearTimeout(timer);timer=null}
+function advance(){
+ stopTimer();
+ if(index<questions().length-1){index++;render()}else showResult();
+}
+function render(){
+ const list=questions(),item=list[index];
+ $("stepLabel").textContent=answers[sexQuestion.q]?`Pergunta ${index+1} de ${list.length}`:`Pergunta ${index+1}`;
+ $("countLabel").textContent=`${list.filter(x=>answers[x.q]).length} respondidas`;
+ $("progress").style.width=`${index/list.length*100}%`;
+ $("category").textContent=item.cat;
+ $("question").textContent=item.q;
+ $("help").textContent=item.h||"Considere agora ou nos últimos 3 meses, mesmo que já tenha sumido. Se não tiver certeza, escolha “Não sei”.";
+ $("answers").innerHTML="";
+ (item.opts||["Sim","Não","Não sei"]).forEach(opt=>{
+  const b=document.createElement("button");b.type="button";b.className="answer";b.textContent=opt;
+  b.setAttribute("aria-pressed",answers[item.q]===opt);
+  b.onclick=()=>{
+   if(timer)return;
+   answers[item.q]=opt;render();
+   timer=setTimeout(advance,250);
+  };
+  $("answers").appendChild(b);
+ });
+ $("back").disabled=index===0;
+ $("next").disabled=!answers[item.q];
+ $("next").textContent=index===list.length-1?"Ver resumo":"Próxima";
+}
+$("back").onclick=()=>{stopTimer();if(index>0){index--;render()}};
+$("next").onclick=advance;
+
+const ul=items=>`<ul>${items.map(t=>`<li>${t}</li>`).join("")}</ul>`;
+function showResult(){
+ const list=questions();
+ const symptoms=list.filter(x=>![sexQuestion.cat,"Contexto","Segurança"].includes(x.cat));
+ const pick=a=>symptoms.filter(x=>answers[x.q]===a).map(x=>x.q);
+ const yes=pick("Sim"),no=pick("Não"),unknown=pick("Não sei");
+ const urgent=answers[list[list.length-1].q]==="Sim";
+ const recent=answers[context[1].q]==="Há menos de 72 horas";
+ const exposure=answers[context[0].q]==="Não"||answers[context[2].q]==="Sim";
+ let html=`<div class="eyebrow">Resumo da autoavaliação</div><h2>Seu resultado</h2>`;
+ if(urgent)html+=`<div class="urgent"><strong>Procure atendimento urgente agora.</strong> Você marcou um sinal de possível urgência.</div>`;
+ if(recent)html+=`<div class="urgent"><strong>Exposição há menos de 72 horas:</strong> procure atendimento imediatamente para avaliar a PEP contra o HIV. Quanto antes, melhor.</div>`;
+ html+=`<div class="block check"><h3>Recomenda-se avaliação médica</h3>`;
+ if(yes.length)html+=`<p>Sintomas que merecem investigação:</p>${ul(yes)}`;
+ if(unknown.length)html+=`<p>Respostas “Não sei”, para conversar com o profissional:</p>${ul(unknown)}`;
+ if(exposure)html+=`<p>Você relatou uma situação de exposição. A testagem é recomendada mesmo sem sintomas.</p>`;
+ if(!yes.length&&!unknown.length&&!exposure)html+=`<p>Nenhum sintoma marcado para investigação. Se houver dúvida ou preocupação, faça a testagem.</p>`;
+ html+=`<p>Último teste de IST: <strong>${answers[context[3].q]||"não respondido"}</strong></p></div><div class="block clear"><h3>Sem sinais identificados</h3>${no.length?`<p>Sintomas que você assinalou como ausentes:</p>${ul(no)}`:`<p>Nenhum sintoma foi assinalado como ausente.</p>`}</div>
+ <div class="warn"><strong>Atenção: ausência de sintomas não descarta IST.</strong> Muitas infecções não apresentam sinais. Este resumo não é um diagnóstico. Procure uma UBS ou CTA para orientação e testagem. Se houve possível exposição ao HIV há menos de 72 horas, procure atendimento imediatamente para avaliar PEP.</div>
+ <p>Teve feridas, bolhas ou verrugas há mais de 3 meses e nunca investigou? Procure avaliação também.</p>
+ <h3>Exames que podem ser considerados por um profissional</h3>${ul(["HIV, sífilis e hepatites B e C, conforme avaliação e janela de testagem.","Testes moleculares para gonorreia e clamídia nos locais expostos: urina/genital, garganta e/ou reto.","Coleta de material de uma ferida ou bolha, quando houver lesão ativa e indicação clínica."])}
+ <p class="small">Um teste feito muito cedo pode precisar ser repetido, conforme orientação profissional.</p>
+ <div class="actions"><button class="btn primary" id="copy">Copiar resumo</button><button class="btn secondary" id="review">Revisar respostas</button><button class="btn secondary" id="restart">Recomeçar</button><button class="btn secondary" id="print">Imprimir</button></div>`;
+ $("quiz").classList.add("hidden");$("result").classList.remove("hidden");
+ $("result").innerHTML=html;
+ $("copy").onclick=()=>{
+  const text=`AUTOAVALIAÇÃO DE SINAIS DE IST\n\n${list.map(x=>`${x.cat}: ${x.q}\nResposta: ${answers[x.q]||"—"}`).join("\n\n")}\n\nAusência de sintomas não descarta IST. Este questionário não é diagnóstico.`;
+  const fail=()=>alert("Não foi possível copiar automaticamente; use Imprimir.");
+  if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>alert("Resumo copiado.")).catch(fail);else fail();
+ };
+ $("review").onclick=()=>open(false);
+ $("restart").onclick=()=>open(true);
+ $("print").onclick=()=>window.print();
+}
+function open(clear){
+ if(clear)Object.keys(answers).forEach(k=>delete answers[k]);
+ index=0;$("result").classList.add("hidden");$("quiz").classList.remove("hidden");render();
+}
+render();
+</script>
+</body>
+</html>
